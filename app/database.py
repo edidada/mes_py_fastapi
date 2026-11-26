@@ -3,6 +3,7 @@
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+from app.dialect import adapt_view_ddl, configure_connection
 from app.models import Base
 
 # 兼容 C++ 权威实现的只读视图
@@ -157,11 +158,9 @@ async def create_db_engine(database_url: str) -> AsyncEngine:
     engine = create_async_engine(database_url)
 
     @event.listens_for(engine.sync_engine, "connect")
-    def _enable_foreign_keys(dbapi_connection, connection_record):  # noqa: ARG001
-        # 与 C++ 权威实现一致，SQLite 连接开启外键约束
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
+    def _configure_connection(dbapi_connection, connection_record):  # noqa: ARG001
+        # 方言适配：SQLite 开启外键约束（与原实现一致）；PG 不执行 PRAGMA。
+        configure_connection(dbapi_connection, database_url)
 
     async with engine.connect() as conn:
         await conn.execute(text("SELECT 1"))
@@ -173,10 +172,11 @@ async def init_db(engine: AsyncEngine, reseed_on_start: bool = True) -> None:
 
     默认 ``reseed_on_start=true``（项目配置项），装入与 C++ 种子一致的 ``PLANT-A``。
     """
+    database_url = str(engine.url)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         for _, ddl in _VIEWS:
-            await conn.execute(text(ddl))
+            await conn.execute(text(adapt_view_ddl(ddl, database_url)))
         if reseed_on_start:
             existing = (
                 await conn.execute(text("SELECT 1 FROM master_plants WHERE plant_code = 'PLANT-A'"))
