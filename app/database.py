@@ -167,10 +167,35 @@ async def create_db_engine(database_url: str) -> AsyncEngine:
     return engine
 
 
-async def init_db(engine: AsyncEngine, reseed_on_start: bool = True) -> None:
-    """创建兼容表、视图与种子数据。
+async def seed_db(conn) -> bool:
+    """幂等播种与 C++ 权威实现一致的参考数据（当前为 ``PLANT-A``）。
 
-    默认 ``reseed_on_start=true``（项目配置项），装入与 C++ 种子一致的 ``PLANT-A``。
+    C4 语义澄清：这里**不是重置**——仅当 ``PLANT-A`` 不存在时才插入；
+    已存在则不做任何改动，因此可安全重复执行。
+
+    Returns:
+        ``True`` 表示本次实际插入了种子；``False`` 表示已存在、跳过。
+    """
+    existing = (
+        await conn.execute(text("SELECT 1 FROM master_plants WHERE plant_code = 'PLANT-A'"))
+    ).first()
+    if existing is not None:
+        return False
+    await conn.execute(
+        text(
+            "INSERT INTO master_plants (plant_code, plant_name, timezone, active) "
+            "VALUES ('PLANT-A', 'Plant A', 'Asia/Shanghai', 1)"
+        )
+    )
+    return True
+
+
+async def init_db(engine: AsyncEngine, reseed_on_start: bool = True) -> None:
+    """创建兼容表、视图，并按配置幂等播种参考数据。
+
+    ``reseed_on_start=True``（默认值）时调用 :func:`seed_db`；该函数幂等，
+    不会覆盖或重置已有数据。生产环境可设 ``MES_RESEED_ON_START=false``
+    关闭自动播种，再通过独立脚本显式调用 :func:`seed_db`。
     """
     database_url = str(engine.url)
     async with engine.begin() as conn:
@@ -178,16 +203,7 @@ async def init_db(engine: AsyncEngine, reseed_on_start: bool = True) -> None:
         for _, ddl in _VIEWS:
             await conn.execute(text(adapt_view_ddl(ddl, database_url)))
         if reseed_on_start:
-            existing = (
-                await conn.execute(text("SELECT 1 FROM master_plants WHERE plant_code = 'PLANT-A'"))
-            ).first()
-            if existing is None:
-                await conn.execute(
-                    text(
-                        "INSERT INTO master_plants (plant_code, plant_name, timezone, active) "
-                        "VALUES ('PLANT-A', 'Plant A', 'Asia/Shanghai', 1)"
-                    )
-                )
+            await seed_db(conn)
 
 
 async def close_db_engine(engine: AsyncEngine) -> None:
