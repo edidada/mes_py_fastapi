@@ -48,9 +48,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def set_correlation_id(request: Request, call_next):
+        from fastapi.responses import JSONResponse
+
         request.state.correlation_id = (
             request.headers.get("X-Correlation-Id") or "no-correlation"
         )
+
+        # C3：JWT 认证（仅 jwt 模式生效）。header 模式下不执行，零行为变化。
+        # 注意：中间件内抛出的异常不会被 FastAPI 的 exception_handler 捕获，
+        # 因此校验失败时直接构造统一 401 错误响应返回。
+        if settings.auth_mode == "jwt":
+            from app.errors import MESError
+            from app.security import decode_jwt
+
+            auth_header = request.headers.get("Authorization", "")
+            token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
+            try:
+                claims = decode_jwt(
+                    token,
+                    settings.jwt_secret,
+                    issuer=settings.jwt_issuer,
+                    audience=settings.jwt_audience,
+                )
+            except MESError as exc:
+                return JSONResponse(
+                    status_code=exc.status_code,
+                    content={
+                        "error": {"code": exc.code, "message": exc.message},
+                        "meta": {"correlationId": request.state.correlation_id},
+                    },
+                )
+            request.state.jwt_claims = claims
+
         response = await call_next(request)
         return response
 
