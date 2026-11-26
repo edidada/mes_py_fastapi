@@ -1,47 +1,23 @@
-"""响应信封、关联 ID、时间与 ID 生成工具。"""
+"""响应信封、关联 ID、时间与 ID 生成工具。
 
-import random
-import string
-import uuid
-from datetime import datetime, timezone
+C6 起，时间与 ID 原语的实现下沉到 ``app.domain``，本模块 re-export 保持
+向后兼容（所有既有 ``from app.contract import ...`` 不变）。
+领域层单向依赖：``contract`` → ``domain``，``domain`` 不依赖 ``contract``。
+"""
+
 from typing import Any
 
-_CORR_SEQ = 0
+from app.domain import correlation_id, gen_id, gen_uuid_short, utc_date, utc_now
 
-
-def utc_now() -> str:
-    """UTC RFC 3339，精度到秒。"""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def utc_date(now: str | None = None) -> str:
-    """返回 UTC 日期 ``YYYY-MM-DD``，作为报表汇总分桶的单一口径（C5）。
-
-    报表汇总表（``reporting_*``）的 ``shift_date`` / ``summary_date`` 必须
-    使用本函数而非散落的 ``now[:10]``，保证口径一致、避免时区歧义。
-    ``now`` 为可选的 RFC 3339 时间戳；省略时取当前 UTC 时间。
-    """
-    return (now or utc_now())[:10]
-
-
-def correlation_id(existing: str | None = None) -> str:
-    """返回传入的关联 ID；省略或为空时生成 ``corr-...``。"""
-    global _CORR_SEQ
-    if existing and isinstance(existing, str) and existing.strip():
-        return existing
-    _CORR_SEQ += 1
-    return f"corr-{_CORR_SEQ}"
-
-
-def gen_id(prefix: str) -> str:
-    """生成 ``PREFIX-<时间戳>-<随机后缀>`` 形式的业务 ID。"""
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-    rand = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
-    return f"{prefix}-{ts}-{rand}"
-
-
-def gen_uuid_short() -> str:
-    return str(uuid.uuid4())
+__all__ = [
+    "utc_now",
+    "utc_date",
+    "correlation_id",
+    "gen_id",
+    "gen_uuid_short",
+    "ok",
+    "list_envelope",
+]
 
 
 def ok(data: Any, correlation_id: str) -> dict:
