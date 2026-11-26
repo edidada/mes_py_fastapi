@@ -12,7 +12,7 @@ from sqlalchemy import text
 
 from app.audit import write_audit
 from app.auth import get_actor
-from app.contract import correlation_id, gen_id, ok, utc_now
+from app.contract import correlation_id, gen_id, ok, utc_date, utc_now
 from app.deps import DbSession
 from app.errors import MESError
 from app.idempotency import find_idempotent, require_idempotency_key, save_idempotent
@@ -89,7 +89,7 @@ async def create_andon(request: Request, db: DbSession) -> dict:
                 "UPDATE reporting_andon_summary SET raised_count = raised_count + 1 "
                 "WHERE plant_code = :p AND summary_date = :d AND severity = :s"
             ),
-            {"p": plant_code, "d": now[:10], "s": severity},
+            {"p": plant_code, "d": utc_date(now), "s": severity},
         )
         # 3. 审计 + 幂等
         await write_audit(

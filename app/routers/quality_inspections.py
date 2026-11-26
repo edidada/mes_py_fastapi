@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from app.audit import write_audit
 from app.auth import get_actor, require_role
-from app.contract import correlation_id, gen_id, ok, utc_now
+from app.contract import correlation_id, gen_id, ok, utc_date, utc_now
 from app.deps import DbSession
 from app.errors import MESError
 from app.idempotency import find_idempotent, require_idempotency_key, save_idempotent
@@ -224,7 +224,7 @@ async def submit_inspection(request: Request, db: DbSession) -> dict:
                 "    hold_count = hold_count + CASE WHEN :disp = 'HOLD' THEN 1 ELSE 0 END "
                 "WHERE plant_code = 'PLANT-A' AND shift_date = :d"
             ),
-            {"disp": disposition, "d": now[:10]},
+            {"disp": disposition, "d": utc_date(now)},
         )
 
         # 6. 追溯 + 审计

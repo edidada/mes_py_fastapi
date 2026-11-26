@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request, Response
 from sqlalchemy import text
 
 from app.audit import write_audit
-from app.contract import correlation_id, gen_id, ok, utc_now
+from app.contract import correlation_id, gen_id, ok, utc_date, utc_now
 from app.deps import DbSession
 from app.errors import MESError
 from app.idempotency import find_idempotent, require_idempotency_key, save_idempotent
@@ -171,7 +171,7 @@ async def report_equipment_event(
                     "UPDATE reporting_andon_summary SET raised_count = raised_count + 1 "
                     "WHERE plant_code = :p AND summary_date = :d AND severity = 'CRITICAL'"
                 ),
-                {"p": plant_code, "d": now[:10]},
+                {"p": plant_code, "d": utc_date(now)},
             )
 
         # 5. 审计 + 幂等

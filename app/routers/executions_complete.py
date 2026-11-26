@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from app.audit import write_audit
 from app.auth import get_actor
-from app.contract import correlation_id, gen_id, ok, utc_now
+from app.contract import correlation_id, gen_id, ok, utc_date, utc_now
 from app.deps import DbSession
 from app.errors import MESError
 from app.idempotency import find_idempotent, require_idempotency_key, save_idempotent
@@ -278,7 +278,7 @@ async def complete_execution(request: Request, db: DbSession) -> dict:
                     "UPDATE reporting_andon_summary SET raised_count = raised_count + 1 "
                     "WHERE plant_code = :p AND summary_date = :d AND severity = 'CRITICAL'"
                 ),
-                {"p": plant_code, "d": now[:10]},
+                {"p": plant_code, "d": utc_date(now)},
             )
 
         # 执行事件（含幂等键、关联 ID、缺陷代码）
@@ -420,7 +420,7 @@ async def complete_execution(request: Request, db: DbSession) -> dict:
                 "SET completed_quantity = completed_quantity + 1, last_event_at = :t "
                 "WHERE plant_code = :p AND shift_date = :d"
             ),
-            {"p": plant_code, "d": now[:10], "t": now},
+            {"p": plant_code, "d": utc_date(now), "t": now},
         )
 
         await save_idempotent(db, idem_key, "200", serial_number, "completed")

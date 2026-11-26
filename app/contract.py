@@ -14,6 +14,16 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def utc_date(now: str | None = None) -> str:
+    """返回 UTC 日期 ``YYYY-MM-DD``，作为报表汇总分桶的单一口径（C5）。
+
+    报表汇总表（``reporting_*``）的 ``shift_date`` / ``summary_date`` 必须
+    使用本函数而非散落的 ``now[:10]``，保证口径一致、避免时区歧义。
+    ``now`` 为可选的 RFC 3339 时间戳；省略时取当前 UTC 时间。
+    """
+    return (now or utc_now())[:10]
+
+
 def correlation_id(existing: str | None = None) -> str:
     """返回传入的关联 ID；省略或为空时生成 ``corr-...``。"""
     global _CORR_SEQ
